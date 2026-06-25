@@ -14,7 +14,7 @@
 
 ## 🚀 怎么用
 
-**在线用**：打开 [Live Demo](https://7amberhuang.github.io/bvid-extractor/)（GitHub Pages）
+**在线用**：打开 [Live Demo](https://hiamberhuang.github.io/bvid-extractor/)（GitHub Pages）
 
 **本地用**：下载 `index.html`，双击用浏览器打开即可。一个文件，没有任何依赖。
 
