@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>接龙 BVID 一键提取器</title>
+<style>
+  :root{--bg:#fff;--fg:#18191c;--sub:#61666d;--brand:#00aeec;--pink:#fb7299;--line:#e3e5e7;--soft:#f6f7f8}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--soft);color:var(--fg);line-height:1.6}
+  .wrap{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:var(--sub);font-size:13px;margin-bottom:20px}
+  .card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  label{font-size:13px;color:var(--sub);display:block;margin-bottom:8px}
+  textarea{width:100%;min-height:200px;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;font-family:inherit;resize:vertical;outline:none}
+  textarea:focus{border-color:var(--brand)}
+  .opts{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin:14px 0}
+  .opts label{display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:var(--fg);font-size:13px}
+  select,input[type=text]{border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:13px;font-family:inherit}
+  .btn{background:var(--brand);color:#fff;border:none;border-radius:8px;padding:11px 22px;font-size:15px;font-weight:600;cursor:pointer}
+  .btn:active{opacity:.85}
+  .btn.copy{background:var(--pink)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .stat{font-size:13px;color:var(--sub);margin:12px 0 8px}
+  .stat b{color:var(--pink);font-size:15px}
+  .out{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;font-family:ui-monospace,Menlo,monospace;background:var(--soft);word-break:break-all;white-space:pre-wrap}
+  .warn{font-size:12px;color:#e6792b;margin-top:8px}
+  .foot{text-align:center;color:var(--sub);font-size:12px;margin-top:30px}
+  .toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#18191c;color:#fff;padding:10px 20px;border-radius:8px;font-size:14px;opacity:0;transition:.25s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🍜 接龙 BVID 一键提取器</h1>
+  <div class="sub">把 B 站接龙文本整段贴进来 → 一键抽出所有 BV 号。支持去重、自定义分隔符、一键复制。纯本地运行，不上传任何数据。</div>
+
+  <div class="card">
+    <label>① 粘贴接龙原文（带不带昵称、序号都行）</label>
+    <textarea id="input" placeholder="1. BV号&#10;2. 馋嘴的大禹 BV1qXE16uE4n&#10;3. 佳晨下班了 BV14gE26oEaP&#10;..."></textarea>
+    <div class="opts">
+      <label><input type="checkbox" id="dedupe"> 去重（保留首次出现顺序）</label>
+      <label>分隔符：
+        <select id="sep">
+          <option value=";">英文分号 ;</option>
+          <option value="\n">换行（一行一个）</option>
+          <option value=",">英文逗号 ,</option>
+          <option value="、">中文顿号 、</option>
+          <option value=" ">空格</option>
+          <option value="custom">自定义…</option>
+        </select>
+      </label>
+      <input type="text" id="customSep" placeholder="自定义分隔符" style="display:none;width:120px">
+    </div>
+    <div class="row">
+      <button class="btn" id="run">提取 BVID</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="stat">共提取 <b id="count">0</b> 个 BVID<span id="dupNote"></span></div>
+    <div class="out" id="output"></div>
+    <div class="warn" id="warn"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn copy" id="copy">📋 一键复制</button>
+    </div>
+  </div>
+
+  <div class="foot">纯前端 · 数据不出本机 · MIT License</div>
+</div>
+<div class="toast" id="toast">已复制到剪贴板</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const BV = /BV[0-9A-Za-z]{10}/g;
+
+  function getSep(){
+    const v = $('sep').value;
+    if(v === 'custom') return $('customSep').value || ';';
+    if(v === '\\n') return '\n';
+    return v;
+  }
+
+  function extract(){
+    const text = $('input').value;
+    let ids = text.match(BV) || [];
+    const total = ids.length;
+    if($('dedupe').checked){
+      const seen = new Set(); ids = ids.filter(x => !seen.has(x) && seen.add(x));
+    }
+    const dups = total - ids.length;
+    $('count').textContent = ids.length;
+    $('dupNote').textContent = dups > 0 ? `（已去掉 ${dups} 个重复）` : '';
+    $('output').textContent = ids.join(getSep());
+
+    // 异常提示：检测 b23.tv 短链等非 BV 链接
+    const short = (text.match(/b23\.tv\/\S+/g) || []);
+    $('warn').textContent = short.length
+      ? `⚠️ 检测到 ${short.length} 条 b23.tv 短链未被提取（需先点开转成 BV 号）：${short.join('  ')}`
+      : '';
+    return ids;
+  }
+
+  $('sep').addEventListener('change', e=>{
+    $('customSep').style.display = e.target.value==='custom' ? 'inline-block':'none';
+    if($('output').textContent) extract();
+  });
+  $('dedupe').addEventListener('change', ()=>{ if($('output').textContent) extract(); });
+  $('customSep').addEventListener('input', ()=>{ if($('output').textContent) extract(); });
+  $('run').addEventListener('click', extract);
+
+  $('copy').addEventListener('click', async ()=>{
+    const t = $('output').textContent;
+    if(!t){ extract(); }
+    try{ await navigator.clipboard.writeText($('output').textContent); }
+    catch(e){ const r=document.createRange();r.selectNode($('output'));getSelection().removeAllRanges();getSelection().addRange(r);document.execCommand('copy');getSelection().removeAllRanges(); }
+    const to=$('toast'); to.classList.add('show'); setTimeout(()=>to.classList.remove('show'),1500);
+  });
+</script>
+</body>
+</html>
